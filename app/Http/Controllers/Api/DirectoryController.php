@@ -14,7 +14,7 @@ class DirectoryController extends Controller
         abort_unless(auth()->user()?->role === 'admin', 403);
 
         // default 5 per page, allow ?per_page=... in query
-        $perPage = $request->input('per_page', 5);
+        $perPage = $request->input('per_page', 10);
 
         return User::with('profile')
             ->select('id','name','email','role')
@@ -30,5 +30,22 @@ class DirectoryController extends Controller
 
         return Position::orderBy('name')
             ->paginate($perPage);
+    }
+
+    // ✅ return ALL users without pagination
+    public function allUsers() {
+        abort_unless(auth()->user()?->role === 'admin', 403);
+
+        return User::with('profile')
+            ->select('id','name','email','role')
+            ->orderBy('id')
+            ->get();
+    }
+
+    // ✅ return ALL positions without pagination
+    public function allPositions() {
+        abort_unless(auth()->user()?->role === 'admin', 403);
+
+        return Position::orderBy('name')->get();
     }
 }

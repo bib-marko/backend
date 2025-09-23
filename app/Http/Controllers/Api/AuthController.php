@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class AuthController extends Controller
 {
@@ -61,34 +63,37 @@ class AuthController extends Controller
 
         $user = User::findOrFail($id);
 
-        // ✅ Ensure only admins can update role
-        if ($request->user() && $request->user()->role !== 'admin' && $request->role !== $user->role) {
-            return response()->json(['message' => 'Unauthorized to update role'], 403);
-        }
-
-        // ✅ Replace profile picture if new one is uploaded
+        // Handle profile picture update
         if ($request->hasFile('profile_picture')) {
-            // check if user already has a profile upload
+            $newFile = $request->file('profile_picture');
+
+            // find existing profile upload
             $oldProfile = $user->uploads()->where('type', 'profile')->first();
 
             if ($oldProfile) {
-                // delete old file from storage
-                \Storage::disk('public')->delete($oldProfile->path);
-                // delete old record
-                $oldProfile->delete();
-            }
+                    Log::info(['TRUE']);
 
-            // store new profile picture
-            $newPath = $request->file('profile_picture')->store("uploads/User", 'public');
+                    // delete old file from public storage if it exists
+                    if (Storage::disk('public')->exists($oldProfile->path)) {
+                        Storage::disk('public')->delete($oldProfile->path);
+                    }
 
-            // create new uploads record (linked to user)
-            $user->uploads()->create([
-                'path' => $newPath,
-                'type' => 'profile'
-            ]);
+                    // update same row
+                    $oldProfile->update([
+                        'path' => $newFile->store('uploads/User', 'public'),
+                        'original_name' => $newFile->getClientOriginalName(),
+                    ]);
+                } else {
+                    $user->uploads()->create([
+                        'user_id' => $user->id,
+                        'type' => 'profile',
+                        'path' => $newFile->store('uploads/User', 'public'),
+                        'original_name' => $newFile->getClientOriginalName(),
+                    ]);
+                }
         }
 
-        // ✅ Update other info
+        // Update user info
         $user->name = $request->name;
         $user->email = $request->email;
 
@@ -102,14 +107,16 @@ class AuthController extends Controller
 
         $user->save();
 
-        return response()->json(['user' => $user->load('uploads')]);
+        return response()->json([
+            'user' => $user->load('uploads'),
+        ]);
     }
 
 
     public function deleteUsers(Request $request)
     {
         $request->validate([
-            'ids' => 'required|array',
+            'ids'   => 'required|array|min:1',
             'ids.*' => 'integer|exists:users,id',
         ]);
 
@@ -132,10 +139,12 @@ class AuthController extends Controller
             $user->delete();
         }
 
-        return response()->json(['message' => 'Users deleted successfully']);
+        return response()->json([
+            'message' => count($ids) > 1
+                ? 'Users deleted successfully'
+                : 'User deleted successfully',
+        ]);
     }
-
-
 
 
     public function login(Request $request)
@@ -152,6 +161,12 @@ class AuthController extends Controller
         }
 
         $token = $user->createToken('auth_token')->plainTextToken;
+
+        $user->load(['uploads' => function ($q) {
+            $q->where('type', 'profile');
+        }]);
+
+        $user->profile_picture = $user->uploads->first()->path ?? null;
 
         return response()->json([
             'user' => $user,

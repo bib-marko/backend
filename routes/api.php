@@ -29,6 +29,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // directory endpoints
     Route::get('/users', [DirectoryController::class, 'users']);
     Route::get('/positions', [DirectoryController::class, 'positions']);
+    Route::get('/all-users', [DirectoryController::class, 'allUsers']);        // no pagination
+    Route::get('/all-positions', [DirectoryController::class, 'allPositions']); // no pagination
 
     // group management
     Route::get('/groups', [GroupController::class, 'index']);
@@ -37,7 +39,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // user management
     Route::post('/create-user', [AuthController::class, 'register']);
     Route::put('/users/{id}', [AuthController::class, 'update']); // ✅ add this
-    Route::delete('/users/{id}', [AuthController::class, 'deleteUsers']);
+    Route::delete('/users', [AuthController::class, 'deleteUsers']);
 
     // uploads
     Route::apiResource('uploads', UploadController::class);
