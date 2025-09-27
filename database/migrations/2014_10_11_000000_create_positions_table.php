@@ -15,7 +15,7 @@ return new class extends Migration
     {
         Schema::create('positions', function (Blueprint $table) {
             $table->id();
-            $table->string('name'); // e.g., Frontend Developer
+            $table->string('label'); // e.g., Frontend Developer
             $table->timestamps();
         });
     }

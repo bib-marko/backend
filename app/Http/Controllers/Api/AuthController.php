@@ -51,66 +51,89 @@ class AuthController extends Controller
         return response()->json(['user' => $user]);
     }
 
-    public function update(Request $request, $id)
-    {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|unique:users,email,' . $id,
-            'password' => 'nullable|string|min:6',
-            'role' => 'in:admin,user',
-            'profile_picture' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
-        ]);
+public function update(Request $request, $id)
+{
+    $request->validate([
+        'name' => 'required|string|max:255',
+        'email' => 'required|string|email|unique:users,email,' . $id,
+        'password' => 'nullable|string|min:6',
+        'role' => 'in:admin,user',
+        'profile_picture' => 'nullable', // allow file OR string OR "undefined"
+        'position_id' => 'nullable|exists:positions,id',
+    ]);
 
-        $user = User::findOrFail($id);
+    $user = User::findOrFail($id);
 
-        // Handle profile picture update
-        if ($request->hasFile('profile_picture')) {
-            $newFile = $request->file('profile_picture');
+    // 🟢 Case 1: File uploaded
+    if ($request->hasFile('profile_picture')) {
+        $newFile = $request->file('profile_picture');
+        $path = $newFile->store('uploads/User', 'public');
 
-            // find existing profile upload
-            $oldProfile = $user->uploads()->where('type', 'profile')->first();
-
-            if ($oldProfile) {
-                    Log::info(['TRUE']);
-
-                    // delete old file from public storage if it exists
-                    if (Storage::disk('public')->exists($oldProfile->path)) {
-                        Storage::disk('public')->delete($oldProfile->path);
-                    }
-
-                    // update same row
-                    $oldProfile->update([
-                        'path' => $newFile->store('uploads/User', 'public'),
-                        'original_name' => $newFile->getClientOriginalName(),
-                    ]);
-                } else {
-                    $user->uploads()->create([
-                        'user_id' => $user->id,
-                        'type' => 'profile',
-                        'path' => $newFile->store('uploads/User', 'public'),
-                        'original_name' => $newFile->getClientOriginalName(),
-                    ]);
-                }
+        // delete old profile upload if exists
+        $oldProfile = $user->uploads()->where('type', 'profile')->first();
+        if ($oldProfile) {
+            if (Storage::disk('public')->exists($oldProfile->path)) {
+                Storage::disk('public')->delete($oldProfile->path);
+            }
+            $oldProfile->update([
+                'path' => $path,
+                'original_name' => $newFile->getClientOriginalName(),
+            ]);
+        } else {
+            $user->uploads()->create([
+                'user_id' => $user->id,
+                'type' => 'profile',
+                'path' => $path,
+                'original_name' => $newFile->getClientOriginalName(),
+            ]);
         }
 
-        // Update user info
-        $user->name = $request->name;
-        $user->email = $request->email;
-
-        if ($request->filled('password')) {
-            $user->password = \Hash::make($request->password);
-        }
-
-        if ($request->role) {
-            $user->role = $request->role;
-        }
-
-        $user->save();
-
-        return response()->json([
-            'user' => $user->load('uploads'),
-        ]);
+        $user->profile_picture = $path;
     }
+
+    // 🟡 Case 2: Path string (not file)
+    elseif ($request->filled('profile_picture') && $request->profile_picture !== "undefined") {
+        $user->profile_picture = $request->profile_picture;
+    }
+
+    // 🔴 Case 3: profile_picture explicitly set to "undefined"
+    elseif ($request->profile_picture === "undefined") {
+        // remove from uploads table
+        $oldProfiles = $user->uploads()->where('type', 'profile')->get();
+        foreach ($oldProfiles as $oldProfile) {
+            if (Storage::disk('public')->exists($oldProfile->path)) {
+                Storage::disk('public')->delete($oldProfile->path);
+            }
+            $oldProfile->delete();
+        }
+
+        // set DB column to null
+        $user->profile_picture = null;
+    }
+
+    // Update other fields
+    $user->name = $request->name;
+    $user->email = $request->email;
+
+    if ($request->filled('password')) {
+        $user->password = \Hash::make($request->password);
+    }
+
+    if ($request->role) {
+        $user->role = $request->role;
+    }
+
+    if ($request->has('position_id')) {
+        $user->position_id = $request->position_id;
+    }
+
+    $user->save();
+
+    return response()->json([
+        'user' => $user->load('uploads'),
+    ]);
+}
+
 
 
     public function deleteUsers(Request $request)

@@ -22,6 +22,13 @@ return new class extends Migration
             $table->string('profile_picture')->nullable();
             $table->rememberToken();
             $table->timestamps();
+
+            // 🔹 Add position_id with foreign key
+            $table->unsignedBigInteger('position_id')->nullable();
+            $table->foreign('position_id')
+                ->references('id')
+                ->on('positions')
+                ->onDelete('set null');
         });
     }
 

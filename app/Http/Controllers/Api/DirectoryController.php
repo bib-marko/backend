@@ -9,26 +9,39 @@ use Illuminate\Http\Request;
 
 class DirectoryController extends Controller
 {
+
     public function users(Request $request) {
-        // only for admins
         abort_unless(auth()->user()?->role === 'admin', 403);
 
-        // default 5 per page, allow ?per_page=... in query
         $perPage = $request->input('per_page', 10);
 
-        return User::with('profile')
-            ->select('id','name','email','role')
+        return User::with(['profile','position'])
+            ->select('id','name','email','role','position_id')
             ->orderBy('id')
-            ->paginate($perPage);
-
-        }
+            ->paginate($perPage)
+            ->through(function ($user) {
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => $user->role,
+                    'position' => $user->position
+                        ? [
+                            'id' => $user->position->id,
+                            'label' => $user->position->label,
+                        ]
+                        : null,
+                    'profile' => $user->profile,
+                ];
+            });
+    }
 
     public function positions(Request $request) {
         abort_unless(auth()->user()?->role === 'admin', 403);
 
         $perPage = $request->input('per_page', 5);
 
-        return Position::orderBy('name')
+        return Position::orderBy('label')
             ->paginate($perPage);
     }
 
@@ -36,16 +49,31 @@ class DirectoryController extends Controller
     public function allUsers() {
         abort_unless(auth()->user()?->role === 'admin', 403);
 
-        return User::with('profile')
-            ->select('id','name','email','role')
+        return User::with(['profile','position'])
+            ->select('id','name','email','role','position_id')
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->map(function ($user) {
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => $user->role,
+                    'position' => $user->position
+                        ? [
+                            'id' => $user->position->id,
+                            'label' => $user->position->label,
+                        ]
+                        : null,
+                    'profile' => $user->profile,
+                ];
+            });
     }
 
     // ✅ return ALL positions without pagination
     public function allPositions() {
         abort_unless(auth()->user()?->role === 'admin', 403);
 
-        return Position::orderBy('name')->get();
+        return Position::orderBy('label')->get();
     }
 }
